@@ -66,18 +66,33 @@
     }
 
     .gauge-bg {
-      width: 110px;
-      height: 18px;
+      position: relative;
+      flex: 1 1 auto;
+      width: 100%;
+      height: 34px;
       background: #e5e7eb;
-      border-radius: 12px;
+      border-radius: 18px;
       overflow: hidden;
-      border: 2px solid #d1d5db;
+      border: 3px solid #d1d5db;
     }
     #gaugeFill {
       height: 100%;
       width: 0%;
       background: linear-gradient(90deg, #4ade80, #16a34a);
-      transition: width 0.4s ease-out;
+      transition: width 0.6s ease-out;
+      border-radius: 14px;
+    }
+    .gauge-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 15px;
+      color: #064e3b;
+      text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+      pointer-events: none;
     }
 
     @keyframes shakeMotion {
@@ -285,19 +300,20 @@
         <span class="text-base sm:text-lg">🎤</span>
         <span id="todayMicCount" class="font-eng font-bold text-rose-600 text-sm sm:text-base min-w-[20px] text-center inline-block">0/0 (0%)</span>
       </div>
-
-      <div class="flex items-center gap-2 sm:gap-3 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-2xl shadow-inner">
-        <span class="text-lg">⚡</span>
-        <div class="gauge-bg">
-          <div id="gaugeFill"></div>
-        </div>
-        <div class="font-black text-slate-800 text-base sm:text-lg flex items-center gap-1 ml-1" title="선물 상자">
-          <span>🎁</span>
-          <span id="giftCount" class="text-emerald-700">0</span>
-        </div>
-      </div>
     </div>
   </header>
+
+  <!-- ⚡ 가로로 긴 게이지 바 (제목 아래) -->
+  <div class="max-w-4xl w-full mx-auto flex items-center gap-3 bg-white/95 backdrop-blur-md px-4 py-3 sm:px-6 rounded-3xl shadow-lg border border-emerald-300 mb-3">
+    <span class="text-2xl sm:text-3xl">⚡</span>
+    <div class="gauge-bg">
+      <div id="gaugeFill"></div>
+    </div>
+    <div class="font-black text-slate-800 text-lg sm:text-2xl flex items-center gap-1.5" title="선물 상자">
+      <span>🎁</span>
+      <span id="giftCount" class="text-emerald-700">0</span>
+    </div>
+  </div>
 
   <!-- 메인 게임 영역 -->
   <main class="max-w-4xl w-full mx-auto flex-1 flex flex-col gap-3.5">
@@ -574,14 +590,17 @@
     let curIndex = 0;
     
     // 🛡️ 기기 내부 금고 전용 상태 (게이지/선물/최대게이지만 영구 보관)
-    let savedWallet = JSON.parse(localStorage.getItem('woojin_wallet_backup')) || { matched: 0, gifts: 0, maxGauge: 500 };
+    function safeParse(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (e) { return fallback; }
+    }
+    let savedWallet = safeParse('woojin_wallet_backup', { matched: 0, gifts: 0, maxGauge: 500 });
     let cloudState = {
       totalMatchedCount: Number(savedWallet.matched) || 0,
       giftCount: Number(savedWallet.gifts) || 0,
       maxGauge: Number(savedWallet.maxGauge) || 500
     };
 
-    let sentenceStatsDB = JSON.parse(localStorage.getItem('block_sentence_stats')) || {};
+    let sentenceStatsDB = safeParse('block_sentence_stats', {});
     let isCurrentTrialRecorded = false;
     let currentSentenceMicAttempts = 0;
 
@@ -735,9 +754,14 @@
        ========================================================================== */
     function saveAndRenderWallet() {
       // 목표치 달성 시 선물 1개 획득
-      if (cloudState.totalMatchedCount >= cloudState.maxGauge) {
+      // 초과분은 다음 게이지로 이월
+      let gotGift = false;
+      while (cloudState.totalMatchedCount >= cloudState.maxGauge) {
         cloudState.giftCount += 1;
-        cloudState.totalMatchedCount = 0;
+        cloudState.totalMatchedCount -= cloudState.maxGauge;
+        gotGift = true;
+      }
+      if (gotGift) {
         sound.gift();
         confetti({ particleCount: 250, spread: 85, origin: { y: 0.6 } });
       }
@@ -927,7 +951,7 @@
               entry.hits = 3;
               entry.cooldownUntil = Date.now() + (7 * 24 * 60 * 60 * 1000);
               sound.masterFanfare();
-              showJackpotToast("🎓 3일 연속 원샷 달성! 7일간 졸업!");
+              showJackpotToast("🎓 원샷 3일 달성! 7일간 졸업!");
             }
           }
         }
@@ -1011,20 +1035,28 @@
       if (!str) return "";
       let s = str.toLowerCase();
 
-      s = s.replace(/['"’‘.,!?;:\-]/g, ' ');
+      // 아포스트로피는 먼저 '제거'해서 it's → its, I'm → im 으로 만든 뒤 축약형을 펼친다
+      s = s.replace(/['’‘]/g, '');
+      s = s.replace(/["".,!?;:\-]/g, ' ');
 
       s = s.replace(/\byour\b/g, 'you are')
            .replace(/\byoure\b/g, 'you are')
-           .replace(/\byou are\b/g, 'you are')
            .replace(/\bim\b/g, 'i am')
-           .replace(/\bi am\b/g, 'i am')
            .replace(/\bits\b/g, 'it is')
-           .replace(/\bit is\b/g, 'it is')
            .replace(/\bhes\b/g, 'he is')
            .replace(/\bshes\b/g, 'she is')
+           .replace(/\bthats\b/g, 'that is')
            .replace(/\btheyre\b/g, 'they are')
            .replace(/\btheir\b/g, 'they are')
-           .replace(/\bwere\b/g, 'we are');
+           .replace(/\bwere\b/g, 'we are')
+           .replace(/\bweare\b/g, 'we are')
+           .replace(/\bdont\b/g, 'do not')
+           .replace(/\bdoesnt\b/g, 'does not')
+           .replace(/\bcant\b/g, 'can not')
+           .replace(/\bcannot\b/g, 'can not')
+           .replace(/\bwont\b/g, 'will not')
+           .replace(/\bisnt\b/g, 'is not')
+           .replace(/\barent\b/g, 'are not');
 
       s = s.replace(/\btoll\b/g, 'tall');
 
@@ -1077,11 +1109,11 @@
           isRecording = true;
           sound.mic();
           if (activeMicTarget === 'main') {
-            currentSentenceMicAttempts += 1;
+            // 시도 횟수는 실제로 음성이 인식됐을 때(onresult)만 올린다
             mainMicBtn.classList.add('mic-active');
             mainMicIcon.textContent = "🛑";
             mainMicLabel.textContent = "듣고 있어요... 말씀하세요!";
-            spokenDebugText.textContent = `🎤 음성 대기 중... (${currentSentenceMicAttempts}번째 시도)`;
+            spokenDebugText.textContent = `🎤 음성 대기 중... (${currentSentenceMicAttempts + 1}번째 시도)`;
           } else {
             shadowMicBtn.classList.add('mic-active');
             shadowMicIcon.textContent = "🛑";
@@ -1096,6 +1128,7 @@
             spokenList.push(e.results[0][i].transcript);
           }
           if (activeMicTarget === 'main') {
+            currentSentenceMicAttempts += 1;
             handleSpokenResults(spokenList);
           } else {
             handleShadowSpokenResults(spokenList);
@@ -1377,7 +1410,9 @@
       el.setAttribute('draggable', 'true');
       el.setAttribute('data-word', word);
       el.setAttribute('data-uid', `blk-${id}-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`);
-      el.innerHTML = `<span>${word}</span>`;
+      const span = document.createElement('span');
+      span.textContent = word;
+      el.appendChild(span);
 
       el.addEventListener('click', () => {
         if (stage === 3 || stage === 4) {
@@ -1667,6 +1702,10 @@
       renderDashboardTable();
     }
 
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
     function renderDashboardTable() {
       const now = Date.now();
       const today = getTodayKey();
@@ -1695,7 +1734,7 @@
             briefText = `컴백 원샷 통과! <b class="text-purple-600">${daysRemaining}일 뒤</b> 최종 점검`;
           } else {
             statusBadge = '<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-indigo-100 text-indigo-700 border border-indigo-200">🎓 1차 졸업</span>';
-            briefText = `3일 연속 원샷 성공! <b class="text-indigo-600">${daysRemaining}일 뒤</b> 기습 컴백`;
+            briefText = `원샷 3일 누적 성공!<b class="text-indigo-600">${daysRemaining}일 뒤</b> 기습 컴백`;
           }
         } else if (isTodayLocked) {
           statusKey = 'LOCKED';
@@ -1766,8 +1805,8 @@
         tr.innerHTML = `
           <td class="py-3 pl-2">${item.statusBadge}</td>
           <td class="py-3 pr-2">
-            <p class="font-bold text-slate-900 font-eng text-sm leading-tight">${item.q.en}</p>
-            <p class="text-xs text-slate-500 leading-tight">${item.q.kr}</p>
+            <p class="font-bold text-slate-900 font-eng text-sm leading-tight">${escapeHtml(item.q.en)}</p>
+            <p class="text-xs text-slate-500 leading-tight">${escapeHtml(item.q.kr)}</p>
           </td>
           <td class="py-3 text-center">${streakHtml}</td>
           <td class="py-3 text-center">${rateHtml}</td>
