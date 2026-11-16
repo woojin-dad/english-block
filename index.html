@@ -162,6 +162,11 @@
     <span>🎉</span>
   </div>
 
+  <!-- ⚡ 작은 점수 토스트 (블록 정답 +1 / 5콤보 보너스) -->
+  <div id="pointToast" style="display: none; top: 11rem;" class="fixed left-1/2 z-50 pointer-events-none px-4 py-1.5 rounded-full bg-white text-emerald-800 font-black text-sm sm:text-lg shadow-lg border-2 border-emerald-300 flex items-center gap-1.5">
+    <span id="pointToastText">⚡ +1</span>
+  </div>
+
   <!-- 📊 부모님 전용 시크릿 학습 진단 대시보드 모달 (제목 5회 터치 시 등장) -->
   <div id="dashboardModal" style="display: none;" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4">
     <div class="bg-white rounded-3xl shadow-2xl max-w-4xl w-full flex flex-col max-h-[92vh] overflow-hidden border-2 border-emerald-400 animate-combo-pop">
@@ -334,8 +339,8 @@
 
     <!-- 1번 박스 -->
     <div id="box1" class="bg-white rounded-3xl p-6 sm:p-10 shadow-lg border border-emerald-100 text-center flex flex-col items-center justify-center min-h-[140px] relative">
-      <div id="comboBadge" style="display: none;" class="absolute top-3.5 left-4 sm:top-4 sm:left-6 text-xs sm:text-sm font-black px-3.5 py-1 rounded-full border shadow-sm bg-gradient-to-r from-orange-500 to-rose-500 text-white border-orange-400 animate-pulse">
-        🔥 1 COMBO
+      <div id="comboBadge" class="absolute top-3.5 left-4 sm:top-4 sm:left-6 text-xs sm:text-sm font-black px-3.5 py-1 rounded-full border shadow-sm bg-slate-100 text-slate-400 border-slate-300">
+        🔥 COMBO 0/10
       </div>
       <div id="roundProgressBadge" class="absolute top-3.5 left-1/2 -translate-x-1/2 sm:top-4 text-xs sm:text-sm font-black px-3.5 py-1 rounded-full border shadow-sm bg-slate-100 text-slate-700 border-slate-300 font-sans">
         🏃 1회차 · 1/1
@@ -787,12 +792,25 @@
       saveAndRenderWallet();
     }
 
+    const COMBO_GOAL = 10;
+    const COMBO_MID = 5;          // 중간 보너스 콤보 수
+    const COMBO_MID_BONUS = 5;    // 중간 보너스 점수
+    const COMBO_BADGE_BASE = "absolute top-3.5 left-4 sm:top-4 sm:left-6 text-xs sm:text-sm font-black px-3.5 py-1 rounded-full border shadow-sm transition-colors";
+
     function updateComboUI() {
-      if (micComboCount >= 1) {
-        comboBadge.style.display = 'inline-block';
-        comboBadge.textContent = `🔥 ${micComboCount} COMBO`;
+      const n = micComboCount;
+      const extra = (n === COMBO_GOAL - 1) ? ' <span class="hidden sm:inline">한 번만 더!</span>' : '';
+      comboBadge.style.display = 'inline-block';
+      comboBadge.innerHTML = `🔥 COMBO ${n}/${COMBO_GOAL}${extra}`;
+
+      if (n <= 0) {
+        // 0콤보: 흐리게 (목표가 있다는 것만 보여줌)
+        comboBadge.className = `${COMBO_BADGE_BASE} bg-slate-100 text-slate-400 border-slate-300`;
+      } else if (n < COMBO_GOAL - 2) {
+        comboBadge.className = `${COMBO_BADGE_BASE} bg-gradient-to-r from-orange-500 to-rose-500 text-white border-orange-400`;
       } else {
-        comboBadge.style.display = 'none';
+        // 8~9콤보: 거의 다 왔어요! 진한 색 + 깜빡임
+        comboBadge.className = `${COMBO_BADGE_BASE} bg-gradient-to-r from-rose-500 to-red-600 text-white border-red-400 animate-pulse`;
       }
     }
 
@@ -804,6 +822,13 @@
     function hideComboModal() {
       if (comboModalTimer) clearTimeout(comboModalTimer);
       comboModal.style.display = 'none';
+    }
+
+    function trigger5ComboBonus() {
+      sound.success();
+      confetti({ particleCount: 60, spread: 70, origin: { y: 0.6 }, colors: ['#f59e0b', '#fb923c', '#facc15'] });
+      addGauge(COMBO_MID_BONUS);
+      showPointToast(`🔥 ${COMBO_MID}콤보! ⚡ +${COMBO_MID_BONUS}`, 'combo');
     }
 
     function trigger10ComboBonus() {
@@ -895,10 +920,35 @@
       }, 2800);
     }
 
+    let pointToastTimer = null;
+    function showPointToast(msg, variant = 'normal') {
+      const el = document.getElementById('pointToast');
+      const txt = document.getElementById('pointToastText');
+      if (!el || !txt) return;
+      if (pointToastTimer) clearTimeout(pointToastTimer);
+      txt.textContent = msg;
+      el.className = 'fixed left-1/2 z-50 pointer-events-none px-4 py-1.5 rounded-full font-black text-sm sm:text-lg shadow-lg border-2 flex items-center gap-1.5 ' +
+        (variant === 'combo'
+          ? 'bg-amber-100 text-amber-900 border-amber-400'
+          : 'bg-white text-emerald-800 border-emerald-300');
+      el.style.display = 'flex';
+      el.classList.remove('animate-jackpot');
+      void el.offsetWidth;
+      el.classList.add('animate-jackpot');
+      pointToastTimer = setTimeout(() => { el.style.display = 'none'; }, 2800);
+    }
+
+    function hidePointToastImmediately() {
+      const el = document.getElementById('pointToast');
+      if (pointToastTimer) clearTimeout(pointToastTimer);
+      if (el) { el.style.display = 'none'; el.classList.remove('animate-jackpot'); }
+    }
+
     function hideJackpotToastImmediately() {
       if (jackpotToastTimer) clearTimeout(jackpotToastTimer);
       jackpotToast.style.display = 'none';
       jackpotToast.classList.remove('animate-jackpot');
+      hidePointToastImmediately();
     }
 
     /* ==========================================================================
@@ -1241,8 +1291,10 @@
         displaySpeakingSuccessBlocks();
         onAnswerCorrect(earnedPoints, true);
 
-        if (micComboCount >= 10) {
+        if (micComboCount >= COMBO_GOAL) {
           trigger10ComboBonus();
+        } else if (micComboCount === COMBO_MID) {
+          trigger5ComboBonus();
         }
       } else {
         sound.wrong();
@@ -1348,7 +1400,7 @@
       stopSTT();
       sound.hint();
       recordSentenceResult(false, false);
-      resetCombo();
+      // 힌트 블록을 써도 콤보는 유지 (모를 때 힌트를 편하게 쓰도록)
       setGameStage(2);
     });
 
@@ -1573,9 +1625,10 @@
       const isSame = placed.length === q.tokens.length && placed.every((w, i) => w.toLowerCase() === q.tokens[i].toLowerCase());
 
       if (isSame) {
-        resetCombo();
+        // 블록으로 맞혀도 콤보는 끊기지 않음 (콤보는 늘지도 않음)
         recordSentenceResult(true, false);
         onAnswerCorrect(1, false);
+        showPointToast('⚡ +1');
       } else {
         sound.wrong();
         assembledSlots.classList.add('animate-shake');
