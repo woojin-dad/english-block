@@ -1085,13 +1085,19 @@
 
     /* ==========================================================================
        🔁 헷갈리는 발음 짝 허용 (정답에 key 단어가 있을 때만, 인식된 alts 단어를 같은 것으로 인정)
-       예) 정답 "I live in Seoul" ← 마이크가 "I leave in Seoul"로 들어도 정답 처리 + 발음 안내
+       예) 정답 "I live in Seoul" ← 마이크가 "I leave in Seoul"로 들어도 정답 처리 + 발음 안내 (반대 방향도 동일)
        새 짝은 여기에 한 줄씩 추가하면 됩니다.
        ========================================================================== */
     const CONFUSABLE_WORDS = {
-      live:  { alts: ['leave'],  hint: '💡 live는 짧게 "리ㅂ"! leave처럼 길게 끌지 않아요 🔊' },
-      lives: { alts: ['leaves'], hint: '💡 lives는 짧게 "리브즈"! leaves처럼 길게 끌지 않아요 🔊' },
-      living: { alts: ['leaving'], hint: '💡 living은 짧게 "리빙"! leaving처럼 길게 끌지 않아요 🔊' }
+      // live <-> leave (양방향)
+      live:    { alts: ['leave'],   hint: '💡 live는 짧게 "리ㅂ"! leave처럼 길게 끌지 않아요 🔊' },
+      leave:   { alts: ['live'],    hint: '💡 leave는 길게 "리이브"! live처럼 짧지 않아요 🔊' },
+      // lives <-> leaves
+      lives:   { alts: ['leaves'],  hint: '💡 lives는 짧게 "리브즈"! leaves처럼 길게 끌지 않아요 🔊' },
+      leaves:  { alts: ['lives'],   hint: '💡 leaves는 길게 "리이브즈"! lives처럼 짧지 않아요 🔊' },
+      // living <-> leaving
+      living:  { alts: ['leaving'], hint: '💡 living은 짧게 "리빙"! leaving처럼 길게 끌지 않아요 🔊' },
+      leaving: { alts: ['living'],  hint: '💡 leaving은 길게 "리이빙"! living처럼 짧지 않아요 🔊' }
     };
 
     // 반환: { matched: boolean, hint: string|null }  (정확히 일치하는 후보가 있으면 hint 없이 matched)
