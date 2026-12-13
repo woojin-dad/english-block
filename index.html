@@ -204,6 +204,9 @@
             <span class="text-slate-600 font-bold">🎁 선물</span>
             <input id="editGifts" type="number" min="0" class="w-14 px-1.5 py-0.5 border border-slate-300 rounded text-center font-bold text-slate-800" />
           </label>
+          <button id="useGiftBtn" class="toy-btn px-3 py-1.5 bg-rose-500 hover:bg-rose-600 text-white font-bold rounded-xl shadow-sm text-xs transition" title="선물 1개 사용 (바로 저장)">
+            🎁 -1 사용
+          </button>
           <button id="saveWalletBtn" class="toy-btn px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm text-xs transition">
             💾 기기에 저장
           </button>
@@ -1802,6 +1805,24 @@
       sound.success();
       alert(`✅ 기기에 저장 완료!\n- 게이지: ${cloudState.totalMatchedCount} / ${cloudState.maxGauge}\n- 선물: ${cloudState.giftCount}개`);
     });
+
+    // 🎁 선물 1개 사용: 누르면 바로 -1 하고 저장 (입력·확인창 없음)
+    const useGiftBtn = document.getElementById('useGiftBtn');
+    if (useGiftBtn) {
+      useGiftBtn.addEventListener('click', () => {
+        if (cloudState.giftCount <= 0) {
+          sound.wrong();
+          return;
+        }
+        cloudState.giftCount -= 1;
+        saveAndRenderWallet();
+        if (editGifts) editGifts.value = cloudState.giftCount;
+        sound.success();
+        const orig = useGiftBtn.textContent;
+        useGiftBtn.textContent = `✅ 남은 선물 ${cloudState.giftCount}개`;
+        setTimeout(() => { useGiftBtn.textContent = orig; }, 1200);
+      });
+    }
 
     document.querySelectorAll('.dash-tab').forEach(tab => {
       tab.addEventListener('click', () => {
