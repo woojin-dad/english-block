@@ -286,8 +286,6 @@
     </div>
   </div>
 
-  <!-- 🔧 화면 진단 표시 (문제 해결 후 이 한 줄과 아래 스크립트의 diag 부분을 지우면 됩니다) -->
-  <div id="diagInfo" class="fixed bottom-1 left-1/2 -translate-x-1/2 z-40 pointer-events-none text-white/80 font-sans text-[11px] sm:text-xs px-2 py-0.5 rounded bg-black/20 whitespace-nowrap"></div>
 
   <!-- 헤더 영역 -->
   <header class="max-w-4xl w-full mx-auto flex flex-col bg-white/95 backdrop-blur-md px-4 py-3 sm:px-6 rounded-3xl shadow-lg border border-emerald-300 gap-3 mb-3">
@@ -957,6 +955,24 @@
     /* ==========================================================================
        🎓 5. 간격 반복 & 당일 스택 보호(Safe-Lock) 판정 시스템
        ========================================================================== */
+    /* ==========================================================================
+       🪜 졸업 사다리: 단계가 오를수록 다시 나오는 간격이 길어집니다.
+       masteryStage 0 = 졸업 전(원샷 3일 누적 도전 중)
+       1단계 7일 → 2단계 14일 → 3단계 30일 → 4단계 60일 → 5단계 90일(최고, 이후 90일마다 점검)
+       - 점검에서 한 번에 맞히면 한 칸 승급, 헤매면 두 칸 강등 (1단계에서 틀리면 처음부터)
+       ========================================================================== */
+    const INTERVAL_DAYS = [0, 7, 14, 30, 60, 90];
+    const MAX_MASTERY_STAGE = INTERVAL_DAYS.length - 1;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const DEMOTE_STEPS = 2;
+
+    function graduateSentence(entry, stage, today) {
+      entry.masteryStage = stage;
+      entry.dailyStreak = 0;
+      entry.lastStreakDate = today;
+      entry.cooldownUntil = Date.now() + INTERVAL_DAYS[stage] * DAY_MS;
+    }
+
     function recordSentenceResult(isSuccess, isFirstAttemptSuccess = false) {
       if (isCurrentTrialRecorded) return;
       isCurrentTrialRecorded = true;
@@ -987,26 +1003,34 @@
       entry.lastSeen = Date.now();
 
       if (isFirstAttemptSuccess) {
-        if (isComeback || entry.masteryStage >= 1) {
-          entry.dailyStreak = 0;
-          entry.masteryStage = 2;
-          entry.lastStreakDate = today;
-          entry.cooldownUntil = Date.now() + (14 * 24 * 60 * 60 * 1000);
+        if (isComeback) {
+          // 점검 통과: 한 칸 승급 (최고 단계는 유지)
+          const prev = Math.max(entry.masteryStage || 1, 1);
+          const next = Math.min(prev + 1, MAX_MASTERY_STAGE);
+          graduateSentence(entry, next, today);
           sound.masterFanfare();
-          showJackpotToast("🎓 완벽 마스터! 14일간 졸업!");
+          if (prev >= MAX_MASTERY_STAGE) {
+            showJackpotToast(`👑 최고 단계 유지! ${INTERVAL_DAYS[next]}일간 졸업!`);
+          } else {
+            showJackpotToast(`🎓 ${next}단계 승급! ${INTERVAL_DAYS[next]}일간 졸업!`);
+          }
+        } else if (entry.masteryStage >= 1) {
+          // 점검에서 헤매서 내려갔던 문장을 다시 한 번에 맞힘: 내려간 단계로 복귀
+          graduateSentence(entry, entry.masteryStage, today);
+          sound.masterFanfare();
+          showJackpotToast(`🎓 다시 마스터! ${INTERVAL_DAYS[entry.masteryStage]}일간 졸업!`);
         } else {
           if (entry.lastStreakDate !== today) {
             entry.dailyStreak = (entry.dailyStreak || 0) + 1;
             entry.lastStreakDate = today;
 
             if (entry.dailyStreak >= 3) {
-              entry.dailyStreak = 0;
-              entry.masteryStage = 1;
+              graduateSentence(entry, 1, today);
+              entry.lastStreakDate = today;
               entry.trials = 3;
               entry.hits = 3;
-              entry.cooldownUntil = Date.now() + (7 * 24 * 60 * 60 * 1000);
               sound.masterFanfare();
-              showJackpotToast("🎓 원샷 3일 달성! 7일간 졸업!");
+              showJackpotToast(`🎓 원샷 3일 달성! ${INTERVAL_DAYS[1]}일간 졸업!`);
             }
           }
         }
@@ -1016,8 +1040,10 @@
         }
 
         if (isComeback) {
+          // 점검에서 헤맴: 두 칸 강등 (1단계였다면 처음부터)
+          const prev = Math.max(entry.masteryStage || 1, 1);
           entry.cooldownUntil = 0;
-          entry.masteryStage = 0;
+          entry.masteryStage = (prev <= 1) ? 0 : Math.max(1, prev - DEMOTE_STEPS);
         }
       }
 
@@ -1844,21 +1870,36 @@
         let statusBadge = '<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-slate-100 text-slate-600">🆕 신규</span>';
         let briefText = '아직 도전하지 않은 문장입니다.';
 
+        const stage = stat ? (stat.masteryStage || 0) : 0;
+        const comebackPending = stat && stat.cooldownUntil > 0 && stat.cooldownUntil <= now;
+
         if (isResting) {
           statusKey = 'MASTERED';
-          if (stat.masteryStage === 2) {
-            statusBadge = '<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-purple-100 text-purple-700 border border-purple-200">👑 완벽 마스터</span>';
-            briefText = `컴백 원샷 통과! <b class="text-purple-600">${daysRemaining}일 뒤</b> 최종 점검`;
+          const nextDays = INTERVAL_DAYS[Math.min(stage + 1, MAX_MASTERY_STAGE)];
+          if (stage >= 3) {
+            statusBadge = `<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-purple-100 text-purple-700 border border-purple-200">👑 ${stage}단계 (${INTERVAL_DAYS[stage]}일)</span>`;
+          } else if (stage === 2) {
+            statusBadge = `<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-violet-100 text-violet-700 border border-violet-200">🎓 2단계 (14일)</span>`;
           } else {
-            statusBadge = '<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-indigo-100 text-indigo-700 border border-indigo-200">🎓 1차 졸업</span>';
-            briefText = `원샷 3일 누적 성공! <b class="text-indigo-600">${daysRemaining}일 뒤</b> 기습 컴백`;
+            statusBadge = `<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-indigo-100 text-indigo-700 border border-indigo-200">🎓 1단계 (7일)</span>`;
           }
+          briefText = stage >= MAX_MASTERY_STAGE
+            ? `최고 단계! <b class="text-purple-600">${daysRemaining}일 뒤</b> 점검 (이후 ${INTERVAL_DAYS[MAX_MASTERY_STAGE]}일마다)`
+            : `<b class="text-purple-600">${daysRemaining}일 뒤</b> 점검 · 한 번에 맞히면 ${nextDays}일 단계로 승급`;
         } else if (isTodayLocked) {
           statusKey = 'LOCKED';
           statusBadge = '<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300">🛡️ 오늘 완료</span>';
           briefText = streak === 2 
             ? '오늘 2일차 통과! <b class="text-emerald-600">내일 1번 더 맞히면 7일 졸업!</b>' 
             : '오늘 1일차 통과! 당일 세이프락 보호 중';
+        } else if (comebackPending) {
+          statusKey = 'COMEBACK';
+          statusBadge = '<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-fuchsia-100 text-fuchsia-700 border border-fuchsia-200">⏰ 점검 대기</span>';
+          briefText = `휴식이 끝났어요! 한 번에 맞히면 <b class="text-fuchsia-700">${INTERVAL_DAYS[Math.min(stage + 1, MAX_MASTERY_STAGE)]}일 단계</b>로 승급`;
+        } else if (stage >= 1) {
+          statusKey = 'RELEARN';
+          statusBadge = '<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-teal-100 text-teal-700 border border-teal-200">🔁 다시 익히는 중</span>';
+          briefText = `점검에서 헤매 ${stage}단계로 내려옴. 한 번에 맞히면 <b class="text-teal-700">${INTERVAL_DAYS[stage]}일 졸업</b>으로 복귀`;
         } else if (streak > 0) {
           statusKey = 'ACTIVE_STREAK';
           statusBadge = `<span class="px-2.5 py-1 rounded-xl text-xs font-black bg-amber-100 text-amber-800 border border-amber-300">⭐ ${streak}일 누적</span>`;
@@ -1881,7 +1922,7 @@
           }
         }
 
-        return { q, trials, hits, streak, rate, isResting, isTodayLocked, statusKey, statusBadge, briefText };
+        return { q, trials, hits, streak, rate, isResting, isTodayLocked, statusKey, statusBadge, briefText, stage };
       });
 
       const filtered = rowsData.filter(item => {
@@ -1912,7 +1953,7 @@
 
         let streakHtml = '';
         if (item.isResting) {
-          streakHtml = '<span class="text-purple-600 font-black">🎓 졸업</span>';
+          streakHtml = `<span class="text-purple-600 font-black">🎓 ${item.stage}단계</span>`;
         } else if (item.streak > 0) {
           streakHtml = `<span class="font-black ${item.streak === 2 ? 'text-rose-600 animate-pulse' : 'text-amber-600'}">⭐ ${item.streak}/3</span>`;
         } else {
@@ -1999,20 +2040,6 @@
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) reapplyViewport();
       });
-    })();
-
-    /* 🔧 화면 진단: 창 크기, 화면 배율 정보를 하단에 작게 표시 */
-    (function showDiag() {
-      const VERSION = 'v2026-12-13-diag';
-      function render() {
-        const el = document.getElementById('diagInfo');
-        if (!el) return;
-        const vv = window.visualViewport;
-        el.textContent = `${VERSION} | inner ${window.innerWidth}x${window.innerHeight} | dpr ${window.devicePixelRatio} | vv ${vv ? vv.width.toFixed(0) + 'x' + vv.height.toFixed(0) + ' s' + vv.scale.toFixed(2) : 'n/a'} | screen ${screen.width}x${screen.height}`;
-      }
-      ['load', 'resize', 'orientationchange', 'pageshow'].forEach(e => window.addEventListener(e, render));
-      if (window.visualViewport) window.visualViewport.addEventListener('resize', render);
-      render();
     })();
   </script>
 </body>
