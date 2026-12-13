@@ -286,6 +286,9 @@
     </div>
   </div>
 
+  <!-- 🔧 화면 진단 표시 (문제 해결 후 이 한 줄과 아래 스크립트의 diag 부분을 지우면 됩니다) -->
+  <div id="diagInfo" class="fixed bottom-1 left-1/2 -translate-x-1/2 z-40 pointer-events-none text-white/80 font-sans text-[11px] sm:text-xs px-2 py-0.5 rounded bg-black/20 whitespace-nowrap"></div>
+
   <!-- 헤더 영역 -->
   <header class="max-w-4xl w-full mx-auto flex flex-col bg-white/95 backdrop-blur-md px-4 py-3 sm:px-6 rounded-3xl shadow-lg border border-emerald-300 gap-3 mb-3">
     <!-- 윗줄: 제목 + 정답률 -->
@@ -1996,6 +1999,20 @@
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) reapplyViewport();
       });
+    })();
+
+    /* 🔧 화면 진단: 창 크기, 화면 배율 정보를 하단에 작게 표시 */
+    (function showDiag() {
+      const VERSION = 'v2026-12-13-diag';
+      function render() {
+        const el = document.getElementById('diagInfo');
+        if (!el) return;
+        const vv = window.visualViewport;
+        el.textContent = `${VERSION} | inner ${window.innerWidth}x${window.innerHeight} | dpr ${window.devicePixelRatio} | vv ${vv ? vv.width.toFixed(0) + 'x' + vv.height.toFixed(0) + ' s' + vv.scale.toFixed(2) : 'n/a'} | screen ${screen.width}x${screen.height}`;
+      }
+      ['load', 'resize', 'orientationchange', 'pageshow'].forEach(e => window.addEventListener(e, render));
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', render);
+      render();
     })();
   </script>
 </body>
