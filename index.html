@@ -1165,9 +1165,37 @@
       return { matched: false, hint: null };
     }
 
+    // 🔢 숫자 → 영어 단어 (음성 인식이 "nine"을 "9"로 적어도 같은 말로 비교하기 위함)
+    const NUM_ONES = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+    const NUM_TENS = ['', '', 'twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+    function numberToWords(n) {
+      if (n < 20) return NUM_ONES[n];
+      if (n < 100) return NUM_TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + NUM_ONES[n % 10] : '');
+      if (n < 1000) return NUM_ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + numberToWords(n % 100) : '');
+      if (n < 1000000) return numberToWords(Math.floor(n / 1000)) + ' thousand' + (n % 1000 ? ' ' + numberToWords(n % 1000) : '');
+      return String(n).split('').map(d => NUM_ONES[+d]).join(' ');
+    }
+    const ORDINAL_WORDS = { one:'first', two:'second', three:'third', five:'fifth', eight:'eighth', nine:'ninth', twelve:'twelfth' };
+    function ordinalWord(n) {
+      const w = numberToWords(n).split(' ');
+      const last = w.pop();
+      let o;
+      if (ORDINAL_WORDS[last]) o = ORDINAL_WORDS[last];
+      else if (last.endsWith('y')) o = last.slice(0, -1) + 'ieth';
+      else o = last + 'th';
+      return w.concat(o).join(' ');
+    }
+
     function normalizeForSpeech(str) {
       if (!str) return "";
       let s = str.toLowerCase();
+
+      // 9-5, 9 – 5 처럼 붙여 적힌 범위는 "9 to 5"로 (nine to five 라고 말한 경우 대비)
+      s = s.replace(/(\d+)\s*[-–—]\s*(\d+)/g, '$1 to $2');
+      // 1,000 같은 천 단위 쉼표 제거, 1st/2nd/3rd/4th 서수, 일반 숫자를 단어로
+      s = s.replace(/(\d),(\d{3})\b/g, '$1$2');
+      s = s.replace(/\b(\d+)(st|nd|rd|th)\b/g, (m, d) => ' ' + ordinalWord(parseInt(d, 10)) + ' ');
+      s = s.replace(/\d+/g, (d) => ' ' + numberToWords(parseInt(d, 10)) + ' ');
 
       // 아포스트로피는 먼저 '제거'해서 it's → its, I'm → im 으로 만든 뒤 축약형을 펼친다
       s = s.replace(/['’‘]/g, '');
