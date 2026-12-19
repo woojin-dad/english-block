@@ -612,6 +612,20 @@
     };
 
     let sentenceStatsDB = safeParse('block_sentence_stats', {});
+    (function normalizeCooldownToMidnight() {
+      let changed = false;
+      Object.keys(sentenceStatsDB).forEach(k => {
+        const e = sentenceStatsDB[k];
+        if (e && e.cooldownUntil > 0) {
+          const d = new Date(e.cooldownUntil);
+          const m = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+          if (m !== e.cooldownUntil) { e.cooldownUntil = m; changed = true; }
+        }
+      });
+      if (changed) {
+        try { localStorage.setItem('block_sentence_stats', JSON.stringify(sentenceStatsDB)); } catch (err) {}
+      }
+    })();
     let isCurrentTrialRecorded = false;
     let currentSentenceMicAttempts = 0;
 
@@ -969,11 +983,21 @@
     const DAY_MS = 24 * 60 * 60 * 1000;
     const DEMOTE_STEPS = 2;
 
+    // 오늘로부터 N일 뒤 0시(자정). 휴식은 '날짜' 기준: 그날 첫 회차부터 다시 등장
+    function midnightAfterDays(days) {
+      const d = new Date();
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 0, 0, 0, 0).getTime();
+    }
+    function startOfDay(ts) {
+      const d = new Date(ts);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+    }
+
     function graduateSentence(entry, stage, today) {
       entry.masteryStage = stage;
       entry.dailyStreak = 0;
       entry.lastStreakDate = today;
-      entry.cooldownUntil = Date.now() + INTERVAL_DAYS[stage] * DAY_MS;
+      entry.cooldownUntil = midnightAfterDays(INTERVAL_DAYS[stage]);
     }
 
     function recordSentenceResult(isSuccess, isFirstAttemptSuccess = false) {
