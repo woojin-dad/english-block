@@ -368,7 +368,7 @@
         <span id="mainMicLabel">마이크 누르고 말하기</span>
       </button>
 
-      <div id="spokenDebugText" class="text-xs font-sans text-slate-400 min-h-[18px]"></div>
+      <div id="spokenDebugText" class="text-[20px] leading-snug font-sans font-bold text-slate-600 min-h-[28px] break-words"></div>
 
       <button id="openBlockBtn" class="text-sm text-[#029f48] hover:text-[#02833b] bg-emerald-50 hover:bg-emerald-100 px-5 py-2.5 rounded-2xl border border-emerald-300 font-black transition flex items-center gap-1.5 shadow-sm">
         <span>🧩 잘 모르겠어요 (단어 블록 보기)</span>
@@ -694,6 +694,12 @@
     const mainMicIcon = document.getElementById('mainMicIcon');
     const mainMicLabel = document.getElementById('mainMicLabel');
     const spokenDebugText = document.getElementById('spokenDebugText');
+    // 발음 결과 글씨: 평소엔 진한 회색, 완벽하게 맞았을 때만 초록색
+    function setSpokenText(text, isPerfect) {
+      spokenDebugText.textContent = text;
+      spokenDebugText.classList.toggle('text-emerald-600', !!isPerfect);
+      spokenDebugText.classList.toggle('text-slate-600', !isPerfect);
+    }
     const stage1TipText = document.getElementById('stage1TipText');
     const openBlockBtn = document.getElementById('openBlockBtn');
     const checkBlockBtn = document.getElementById('checkBlockBtn');
@@ -1299,7 +1305,7 @@
             mainMicBtn.classList.add('mic-active');
             mainMicIcon.textContent = "🛑";
             mainMicLabel.textContent = "듣고 있어요... 말씀하세요!";
-            spokenDebugText.textContent = `🎤 음성 대기 중... (${currentSentenceMicAttempts + 1}번째 시도)`;
+            setSpokenText(`🎤 음성 대기 중... (${currentSentenceMicAttempts + 1}번째 시도)`, false);
           } else {
             shadowMicBtn.classList.add('mic-active');
             shadowMicIcon.textContent = "🛑";
@@ -1360,13 +1366,13 @@
       const q = questions[curIndex];
 
       const primarySpoken = spokenList[0] || '';
-      spokenDebugText.textContent = `들린 말: "${primarySpoken}"`;
+      setSpokenText(`들린 말: "${primarySpoken}"`, false);
 
       const matchResult = matchSpokenToTarget(spokenList, q.en);
       const isMatched = matchResult.matched;
 
       if (isMatched) {
-        spokenDebugText.textContent = `🎯 완벽해요: "${primarySpoken}"`;
+        setSpokenText(`🎯 완벽해요: "${primarySpoken}"`, true);
         showPronunciationHint(matchResult.hint);
 
         const potential = getSentenceGaugePotential(q.en);
@@ -1573,7 +1579,7 @@
       currentSentenceMicAttempts = 0;
       nextBtn.style.display = "none";
       listenAgainBtn.style.display = "none";
-      spokenDebugText.textContent = "";
+      setSpokenText("", false);
       showPronunciationHint(null);
 
       const q = questions[curIndex];
